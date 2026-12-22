@@ -19,7 +19,7 @@ def main(argv=None):
         argv = sys.argv[1:]
     ap = argparse.ArgumentParser(
         prog="ant-router",
-        description="Capability-boundary router: classify a task and dispatch it whole to one destination.",
+        description="Capability-boundary router: keep opus 5.6 sessions out of model downgrades by classifying a task and dispatching it whole to the best destination.",
     )
     ap.add_argument("--domain", default="unknown", help="domain label for the task")
     ap.add_argument("--text", help="task text inline")

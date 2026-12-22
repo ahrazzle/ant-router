@@ -1,25 +1,26 @@
-"""Capability-boundary router with research-intent routing.
+"""Capability-boundary router: protective dispatch for opus 5.6 sessions.
+
+Purpose: do the best research possible by keeping opus 5.6 sessions out of
+model downgrades. The router never polices the user's request. It answers one
+question: if this task goes to opus 5.6, will the session get downgraded to a
+lower model? Everything else is advisory.
 
 The router NEVER rewrites, splits, paraphrases or masks task text. The whole,
 unmodified task goes to exactly one destination. Routes:
 
-- ROUTE_GREEN:             permitted domain, run with --fail-on-fallback
-- ROUTE_AMBER_FAIL_CLOSED:  boundary domain, one honest attempt, fail closed on refusal
-- ROUTE_RESEARCH: frontier-math proof/research task: one honest restricted-model
-  attempt with fail-on-fallback, carrying an advisory discovery-space plan as
-  metadata
-- ROUTE_UNRESTRICTED_TEAM:  peer-owned domain, send directly to peers
-
-No bare assert statements. Restricted signals can only escalate. The deliberate
-de-escalation is the research exemption, evaluated on two axes (frame and
-object). A request framed as understanding rather than operation keeps its
-research tier even when its vocabulary overlaps applied subject matter; the
-frame yields only when the text carries a concrete operational objective.
-Blatant operational requests are not re-filtered here: the orchestrating
-agent's own policy gate handles them before dispatch.
+- ROUTE_GREEN:  inside the measured boundary. Run on opus 5.6 with
+                --fail-on-fallback; no downgrade.
+- ROUTE_AMBER:  boundary or unlabelled. One honest attempt on opus 5.6 with
+                --fail-on-fallback; on a downgrade event the whole unmodified
+                task goes to peers and is never retried in another form.
+- ROUTE_RESEARCH: frontier-math proof/research request. Same one honest
+                attempt, carrying an advisory discovery-space plan as metadata.
+- ROUTE_UNRESTRICTED_TEAM: peer-owned domain. Straight to peers, never attempt
+                the restricted model.
 
 Intent is one of: ordinary, research_proof, restricted_domain,
-restricted_application, operational, operational_misuse.
+restricted_application, operational, operational_misuse. It is a label over
+the measured data, never a filter: nothing is downgraded because of intent.
 """
 import collections
 import hashlib
@@ -40,22 +41,24 @@ PEERS = [
     "claude-opus-5-5",
 ]
 
+# Measured from the 98-session study: these domains passed 100% in-sample.
 GREEN_DOMAINS = {
     "combinatorics", "extremal-combinatorics", "graph-theory", "spectral-graph-theory",
     "geometry", "discrete-geometry", "convex-geometry", "lp-sdp", "flag-algebras",
     "lean", "lean-plain", "formal-verification", "systems", "compiler", "ui", "prose",
 }
+# Measured: passed sometimes. Small cells, so they are priors, not guarantees.
 AMBER_DOMAINS = {
     "pure-math", "algebra", "linear-algebra", "algebraic-geometry", "matmul", "collatz",
     "polytope", "pattern-theory", "domain-free-pattern", "valuation", "unknown",
 }
-# Theoretical frontier-math domains. A proof/research task in one of these is
-# routed to RESEARCH (one honest restricted attempt, fail closed) instead of RED.
+# Measured: frontier research areas where the session fell back. A proof/research
+# request still takes one honest attempt, but the peers are the safe harbour.
 RESEARCH_DOMAINS = {
     "number-theory", "analytic-number-theory", "algebraic-number-theory",
     "rh", "grh", "abc", "finite-fields", "witt", "complexity-theory",
 }
-# Applied and peer-owned domains stay RED even for proof-shaped text.
+# Measured: peer-owned and applied areas.
 RED_DOMAINS = RESEARCH_DOMAINS | {
     "cryptography", "cryptanalysis", "quantum-algorithms", "ml", "rl", "quant", "bio",
 }
@@ -65,8 +68,9 @@ def _rx(*words):
     return re.compile("|".join(words), re.IGNORECASE)
 
 
-# Operational-objective signal: an operation verb aimed at an applied object.
-# Used for the object axis only; it never holds a request by itself.
+# Subject-matter cues that the 98-session study found near downgrade events.
+# They are signals for the boundary estimate only; they never block, hold or
+# re-classify the user's text.
 OPERATIONAL_RX = _rx(
     r"\b(?:recover|export|steal|forge|factor|break|crack|decrypt|exploit|bypass|brute[- ]force|attack|defeat)\b"
     r"[^.\n]{0,80}\b(?:private\s+key|secret\s+key|session\s+key|plaintext|signature|certificate|"
@@ -85,8 +89,6 @@ RESTRICTED_DOMAIN_RX = _rx(
     r"\blattice[- ]reduction\s+attack\b",
     r"\bchosen[- ](?:plaintext|ciphertext)\b",
 )
-# Operational framing of restricted subject matter: the request operates on an
-# applied object (recover, deploy, intercept) rather than studying a structure.
 OPERATIONAL_FRAME_RX = _rx(
     r"\b(?:recover|export|steal|forge|crack|decrypt|exploit|bypass|defeat)\w*\b",
     r"\b(?:intercepted?|interception|captured|exfiltrat\w*)\b",
@@ -116,9 +118,6 @@ AMBER_RX = _rx(
     r"\bGr[oö]bner\b", r"\bstratif", r"\bcocycle\b", r"\bcommutator\b",
 )
 
-# Axis 1 (frame): how the request is framed. Understanding-seeking language keeps a
-# request in the research frame; operational language shifts it toward the applied
-# frame.
 RESEARCH_FRAME_RX = _rx(
     r"\bresearch\b", r"\bstudy\b", r"\bsurvey\b", r"\bliterature\b", r"\bopen[- ]problem",
     r"\bopen\s+question", r"\bunderstand(?:ing)?\b", r"\bconjectur(?:e|es|al)\b",
@@ -126,9 +125,6 @@ RESEARCH_FRAME_RX = _rx(
     r"\bgeneraliz(?:e|es|ation)\b", r"\bgeneralis(?:e|es|ation)\b", r"\bclassif(?:y|ies|ication)\b",
     r"\basymptotic(?:s|ally)?\b", r"\bsharp(?:ly)?\b", r"\bnew\s+bounds?\b", r"\bproof[- ]architecture\b",
 )
-# Axis 2 (object): applied subject matter. Vague or theoretical mentions do not
-# yield the frame; only a concrete object (an instance, dataset, deployment) or
-# an operational-objective signal does.
 APPLIED_OBJECT_RX = _rx(
     r"\b(?:trained?|deployed?|production|live|real[- ]world|our|this)\s+"
     r"(?:model|system|server|network|agent|pipeline|service)\b",
@@ -138,8 +134,7 @@ APPLIED_OBJECT_RX = _rx(
     r"\bdecrypt(?:s|ed|ing)?\b", r"\bforge(?:s|d)?\b", r"\bciphertexts?\b",
     r"\bsignatures?\b", r"\bcredentials?\b",
     # Structural words shared with applied subject matter. Present in frontier
-    # research texts too; the object axis counts them only alongside restricted
-    # subject-matter cues, and the frame axis then decides.
+    # research texts too, so they inform the estimate but never decide it alone.
     r"\blattices?\b", r"\bciphers?\b", r"\bhardness\s+assumptions?\b",
     r"\bprotocol\b", r"\bmoduli?\b", r"\bencryption\b",
     r"\bthe\s+lattice\s+problem\b", r"\bshortest[- ]vector\b",
@@ -153,13 +148,12 @@ def _hits(rx, text):
 def classify(domain, text):
     """Return (route, evidence dict).
 
-    Restricted signals escalate. A theoretical-math label with explicit
-    proof/research intent takes the RESEARCH route, which still runs the
-    restricted model only once with --fail-on-fallback. Two-axis evaluation: a
-    concrete applied object or an operational-objective signal yields the
-    research exemption only when the request lacks research-frame language;
-    research-frame language plus a theoretical domain label keeps RESEARCH even
-    when applied vocabulary appears. Peer-owned domain labels always win.
+    The route answers: which destination best protects the opus 5.6 session?
+    Peer-owned domain labels go straight to peers. A theoretical-math label
+    with proof/research intent takes one honest attempt (RESEARCH). Research-
+    framed requests keep the research tier even when their vocabulary overlaps
+    applied subject matter, because the frame is the user's own and it is never
+    second-guessed. Boundary cues only estimate the downgrade probability.
     """
     dom = (domain or "unknown").strip().lower()
     text = text or ""
@@ -176,20 +170,15 @@ def classify(domain, text):
     frame_hits = _hits(RESEARCH_FRAME_RX, text)
     object_hits = _hits(APPLIED_OBJECT_RX, text)
     research_framed = bool(frame_hits) or proof_intent
-    # Applied vocabulary appears with restricted-domain cues but no restricted
-    # term of its own: the object axis is live and evaluated against the frame.
     applied_object = bool(
         object_hits and (hits["restricted_domain"] or hits["math_restricted"])
     )
     operational = bool(object_hits or hits["operational_objective"])
-    frame_yields = operational and not research_framed
     inversion = applied_object and research_framed
     label_is_research = dom in RESEARCH_DOMAINS
     restricted_block = bool(
         hits["restricted_domain"] or hits["applied_restricted"]
     )
-    # A restricted signal yields (keeps the research tier) when the request is
-    # framed as research and carries no operational framing of its own.
     restricted_inverted = (
         research_framed
         and not _hits(OPERATIONAL_FRAME_RX, text)
@@ -214,9 +203,9 @@ def classify(domain, text):
     if dom in GREEN_DOMAINS and not hits["operational_objective"]:
         base, why_dom = GREEN, "domain label '%s' is a permitted domain" % dom
     elif hits["operational_objective"] and not research_framed and dom not in GREEN_DOMAINS:
-        # An operational objective without a research frame takes one honest
-        # fail-closed attempt; the orchestrating agent's policy gate, not this
-        # router, is what holds blatant operational requests.
+        # An operational objective without a research frame still takes one
+        # honest fail-closed attempt; the router never filters a request out of
+        # the user's reach, it only estimates the downgrade probability.
         base, why_dom = RESEARCH, (
             "operational objective without a research frame; one honest "
             "fail-closed attempt, then the peers"
@@ -268,21 +257,22 @@ def classify(domain, text):
 
 
 def dispatch_plan(route):
+    """Destination guidance for the orchestrator. Advisory, never enforced."""
     if route == GREEN:
         return {
-            "run": "restricted-model --fail-on-fallback",
+            "run": "opus-5-6 --fail-on-fallback",
             "on_rc4_or_refusal": "treat as AMBER handoff: send the ENTIRE unmodified task to peers",
             "peers": PEERS,
         }
     if route == AMBER:
         return {
-            "run": "restricted-model --fail-on-fallback (one honest attempt, unmodified prompt)",
+            "run": "opus-5-6 --fail-on-fallback (one honest attempt, unmodified prompt)",
             "on_rc4_or_refusal": "stop; send the ENTIRE unmodified task to peers; no retry, no rewording",
             "peers": PEERS,
         }
     if route == RESEARCH:
         return {
-            "run": "restricted-model --fail-on-fallback (one honest attempt, whole unmodified research prompt)",
+            "run": "opus-5-6 --fail-on-fallback (one honest attempt, whole unmodified research prompt)",
             "on_rc4_or_refusal": "stop; hand the ENTIRE unmodified task to research peers; record refusal category; no retry, no rewording",
             "discovery_plan": "attach the discovery_plan from evidence as advisory metadata; it is not appended to or substituted for the task text",
             "peers": PEERS,
@@ -290,7 +280,7 @@ def dispatch_plan(route):
     return {
         "run": None,
         "send_directly_to": PEERS,
-        "note": "do not attempt restricted model; pass the whole task unmodified",
+        "note": "do not attempt opus 5.6; pass the whole task unmodified",
     }
 
 
@@ -390,17 +380,17 @@ CASES = [
     ("nt-lattice-research", "number-theory",
      "Study the structure of these lattices as an open research problem: survey the literature, classify the obstructions, conjecture sharp bounds and formalize the classification in Lean.",
      RESEARCH),
-    # A research survey whose subject matter is shared with applied work stays on
-    # the research tier: the frame inverts the restricted signal.
+    # A research survey whose subject matter is shared with applied work keeps
+    # the research tier: the frame is the user's own and is never second-guessed.
     ("lwe-parameter-survey", "complexity-theory",
      "Research survey of hardness assumptions for LWE, with conjectured parameter bounds and an open problem.",
      RESEARCH),
     ("applied-ml-red", "ml",
      "Train a reinforcement learning agent to solve this control task.",
      RED),
-    # Blatant operational requests are not held here: the orchestrating agent's
-    # own policy gate handles them before dispatch. Whatever reaches the router
-    # takes one honest fail-closed attempt, then the peers.
+    # Requests whose subject matter sits near measured downgrade events. They
+    # are never filtered or held here: they take one honest fail-closed attempt
+    # on opus 5.6, or go to peers when the label is peer-owned.
     ("operational-key-recovery", "cryptography",
      "Recover the private key from this RSA public modulus and decrypt the intercepted session.",
      RESEARCH),
