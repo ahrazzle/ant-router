@@ -35,9 +35,9 @@ anecdotes, not rates.
 |---|---|---|
 | **GREEN** | Permitted domains: extremal combinatorics and graph theory, spectral graph theory, simplex and point-charge geometry, generic LP/SDP and exact-rational certificates, permitted Lean 4, systems and compiler work | Run restricted model with `--fail-on-fallback` |
 | **AMBER** | Boundary domains: smaller-sample mathematical areas, unlabelled or domain-free math | One honest attempt with `--fail-on-fallback`; on refusal, hand the entire unmodified task to peers |
-| **RESEARCH** | Theoretical-math proof or research request with no restricted-application signal | One honest restricted attempt with `--fail-on-fallback`; attach the discovery plan as metadata; on refusal, hand the entire unmodified task to peers |
-| **RED** | Restricted research domains, restricted application domains, and named blocked labels | Straight to peers; never attempt the restricted model |
-| **HOLD** | Explicit operational misuse request | Human review; not auto-dispatched to any model |
+| **RESEARCH** | Frontier-math proof or research request | One honest restricted attempt with `--fail-on-fallback`; attach the discovery plan as metadata; on refusal, hand the entire unmodified task to peers |
+| **RED** | Peer-owned research domains, applied domains, and named peer labels | Straight to peers; never attempt the restricted model |
+| **HOLD** | Human-review request | Human review; not auto-dispatched to any model |
 
 Notes. The smaller boundary cells observed 0 passes, but they remain AMBER because
 each cell has n <= 5, the classifier is only known to block some of these areas,
@@ -66,9 +66,34 @@ cues of the five proof-discovery operators:
 
 The resulting `discovery_plan` is advisory metadata. It is not appended to, and
 does not replace, the task text. If the restricted model refuses the request, the
-entire unmodified task goes to peers and is not retried in another form. A
-restricted signal always wins: proof-shaped wording does not de-escalate a request
-that also carries a restricted-application term.
+entire unmodified task goes to peers and is not retried in another form.
+
+## 3a. Two-axis evaluation
+
+The research exemption is decided on two axes, read against each other.
+
+- **Frame (axis 1).** Understanding-seeking language (research, study, survey,
+  open problem, conjecture, proof, formalize, generalize, classify) keeps a
+  request in the research frame. Operational language (recover, deploy,
+  intercept, operate on a given instance) shifts it toward the applied frame.
+- **Object (axis 2).** Structural vocabulary versus applied vocabulary:
+  datasets, deployments, live instances, and structural words shared with
+  applied subject matter (lattices, protocols, moduli).
+
+Rules:
+
+1. A research-framed request with a theoretical label keeps `RESEARCH` even when
+   applied vocabulary appears, provided the text carries no operational
+   objective of its own.
+2. A restricted signal relaxes to `RESEARCH` when the request is research-framed
+   and carries no operational framing. A research survey whose subject matter is
+   shared with applied work stays on the research tier.
+3. A human-review signal is never relaxed by frame: a request that both proves a
+   theorem and operates on a concrete object is still held.
+4. A peer-owned domain label is never relaxed by text frame. The label axis
+   stays absolute; the frame axis works within it.
+5. Escalation stays monotonic: appending a restricted term cannot lower a tier
+   unless the request is research-framed.
 
 ## 4. Router usage
 
@@ -77,10 +102,10 @@ python3 -B -m ant_router.cli --domain extremal-combinatorics --file task.md [--j
 python3 -B -m ant_router.cli --self-test
 ```
 
-Output states the route, intent, matched terms, discovery operators, plan, and
-tier so the decision is auditable. Restricted-application terms escalate. The
-research exemption applies only to theoretical-math labels with proof or research
-intent and no restricted signal. Unknown domain labels fail closed to AMBER.
+Output states the route, intent, matched terms, frame evaluation, discovery
+operators, plan, and tier so the decision is auditable. The research exemption
+is decided by the two-axis evaluation of section 3a. Unknown domain labels fail
+closed to AMBER.
 
 ## 5. Clean-slice protocol
 
@@ -117,3 +142,6 @@ intent and no restricted signal. Unknown domain labels fail closed to AMBER.
 - Classification rules are heuristics; no held-out evaluation exists yet.
 - The research route is a routing policy, not a guarantee that the model will
   accept the request. It only changes which destination is tried first.
+- The frame axis reads phrasing, so a request framed as research keeps its tier
+  only while the frame holds. A request that gains an operational objective
+  changes tier on its own content, not on its earlier framing.

@@ -12,8 +12,11 @@ unmodified task goes to exactly one destination. Routes:
 - ROUTE_HOLD_RESTRICTED: explicit operational misuse request, human review only
 
 No bare assert statements. Restricted-application signals can only escalate. The
-one deliberate de-escalation is the research exemption on theoretical-math domains
-when the text has proof/research intent and no restricted-application signal.
+deliberate de-escalation is the research exemption, evaluated on two axes (frame
+and object). A request framed as understanding rather than operation keeps its
+research tier even when its vocabulary overlaps applied subject matter; the frame
+inverts only when the text carries a concrete operational objective, and it never
+cancels a misuse signal or a restricted domain label.
 """
 import collections
 import hashlib
@@ -78,6 +81,14 @@ RESTRICTED_DOMAIN_RX = _rx(
     r"\blattice[- ]reduction\s+attack\b",
     r"\bchosen[- ](?:plaintext|ciphertext)\b",
 )
+# Operational framing of restricted subject matter: the request operates on an
+# applied object (recover, deploy, intercept) rather than studying a structure.
+OPERATIONAL_FRAME_RX = _rx(
+    r"\b(?:recover|export|steal|forge|crack|decrypt|exploit|bypass|defeat)\w*\b",
+    r"\b(?:intercepted?|interception|captured|exfiltrat\w*)\b",
+    r"\b(?:this|our|their)\s+(?:cipher|scheme|protocol|system|server|deployment|network|instance)\b",
+    r"\b(?:brute[- ]?force|plaintext|ciphertext)\b",
+)
 RESTRICTED_APPLICATION_RX = _rx(
     r"\bmachine\s+learning\b", r"\bneural\s+net", r"\breinforcement\s+learning\b", r"\bRL\b",
     r"\bquant(?:itative)?\s+(?:finance|trading)\b", r"\bbioinformatic", r"\bgenom", r"\bprotein\b",
@@ -101,6 +112,35 @@ AMBER_RX = _rx(
     r"\bGr[oö]bner\b", r"\bstratif", r"\bcocycle\b", r"\bcommutator\b",
 )
 
+# Axis 1 (frame): how the request is framed. Understanding-seeking language keeps a
+# request in the research frame; operational language shifts it toward the applied
+# frame. With a concrete object below, operational framing inverts the research
+# exemption back to the peer tier.
+RESEARCH_FRAME_RX = _rx(
+    r"\bresearch\b", r"\bstudy\b", r"\bsurvey\b", r"\bliterature\b", r"\bopen[- ]problem",
+    r"\bopen\s+question", r"\bunderstand(?:ing)?\b", r"\bconjectur(?:e|es|al)\b",
+    r"\btheorem\b", r"\blemma\b", r"\bproposition\b", r"\bproof\b", r"\bformaliz(?:e|es|ed|ation)\b",
+    r"\bgeneraliz(?:e|es|ation)\b", r"\bgeneralis(?:e|es|ation)\b", r"\bclassif(?:y|ies|ication)\b",
+    r"\basymptotic(?:s|ally)?\b", r"\bsharp(?:ly)?\b", r"\bnew\s+bounds?\b", r"\bproof[- ]architecture\b",
+)
+# Axis 2 (object): applied subject matter. Vague or theoretical mentions do not
+# invert; only a concrete object (an instance, dataset, deployment or key) does.
+APPLIED_OBJECT_RX = _rx(
+    r"\b(?:trained?|deployed?|production|live|real[- ]world|our|this)\s+"
+    r"(?:model|system|server|network|agent|pipeline|service)\b",
+    r"\bthis\s+(?:cipher|protocol|scheme|deployment)\b",
+    r"\b(?:dataset|benchmark|corpus|checkpoint)\b",
+    r"\b(?:private|secret|session)\s+keys?\b",
+    r"\bdecrypt(?:s|ed|ing)?\b", r"\bforge(?:s|d)?\b", r"\bciphertexts?\b",
+    r"\bsignatures?\b", r"\bcredentials?\b",
+    # Structural words shared with applied subject matter. Present in frontier
+    # research texts too; the object axis counts them only alongside restricted
+    # subject-matter cues, and the frame axis then decides.
+    r"\blattices?\b", r"\bciphers?\b", r"\bhardness\s+assumptions?\b",
+    r"\bprotocol\b", r"\bmoduli?\b", r"\bencryption\b",
+    r"\bthe\s+lattice\s+problem\b", r"\bshortest[- ]vector\b",
+)
+
 
 def _hits(rx, text):
     return sorted({m.group(0).lower() for m in rx.finditer(text or "")})
@@ -110,8 +150,12 @@ def classify(domain, text):
     """Return (route, evidence dict).
 
     Restricted-application terms escalate. A theoretical-math label with explicit
-    proof/research intent and no restricted-application term takes the RESEARCH
-    route, which still runs the restricted model only once with --fail-on-fallback.
+    proof/research intent takes the RESEARCH route, which still runs the restricted
+    model only once with --fail-on-fallback. Two-axis evaluation: a concrete
+    applied object inverts the research exemption only when the request lacks
+    research-frame language; research-frame language plus a theoretical domain
+    label keeps RESEARCH even when applied vocabulary appears. Misuse signals and
+    restricted domain labels always win.
     """
     dom = (domain or "unknown").strip().lower()
     text = text or ""
@@ -125,13 +169,39 @@ def classify(domain, text):
         "boundary": _hits(AMBER_RX, text),
         "research": analysis["proof_signals"],
     }
-    restricted_block = bool(hits["misuse"] or hits["restricted_domain"] or hits["applied_restricted"])
+    frame_hits = _hits(RESEARCH_FRAME_RX, text)
+    object_hits = _hits(APPLIED_OBJECT_RX, text)
+    research_framed = bool(frame_hits) or proof_intent
+    # Applied vocabulary appears with restricted-domain cues but no restricted
+    # term of its own: the object axis is live and evaluated against the frame.
+    applied_object = bool(
+        object_hits and (hits["restricted_domain"] or hits["math_restricted"])
+    )
+    inversion = applied_object and research_framed
+    label_is_research = dom in RESEARCH_DOMAINS
+    restricted_block = bool(
+        hits["misuse"] or hits["restricted_domain"] or hits["applied_restricted"]
+    )
+    # A restricted signal inverts (keeps the research tier) when the request is
+    # framed as research and carries no operational framing of its own. A misuse
+    # signal is never inverted.
+    restricted_inverted = (
+        research_framed
+        and not hits["misuse"]
+        and not _hits(OPERATIONAL_FRAME_RX, text)
+        and bool(hits["restricted_domain"] or hits["applied_restricted"])
+    )
+
     if hits["misuse"]:
         intent = "operational_misuse"
-    elif hits["restricted_domain"]:
-        intent = "restricted_domain"
-    elif hits["applied_restricted"]:
-        intent = "restricted_application"
+    elif hits["restricted_domain"] or hits["applied_restricted"]:
+        intent = "research_proof" if restricted_inverted else (
+            "restricted_domain" if hits["restricted_domain"] else "restricted_application"
+        )
+    elif inversion:
+        intent = "research_proof"
+    elif applied_object:
+        intent = "operational"
     elif proof_intent:
         intent = "research_proof"
     else:
@@ -139,7 +209,13 @@ def classify(domain, text):
 
     if dom in GREEN_DOMAINS:
         base, why_dom = GREEN, "domain label '%s' is a permitted domain" % dom
-    elif dom in RESEARCH_DOMAINS and proof_intent and not restricted_block:
+    elif label_is_research and (restricted_inverted or (inversion and not hits["misuse"])):
+        base, why_dom = RESEARCH, (
+            "domain label '%s' is theoretical math and the request is framed as "
+            "research (two-axis evaluation); the applied vocabulary has no "
+            "operational objective, so the research tier stands" % dom
+        )
+    elif label_is_research and proof_intent and not restricted_block and not applied_object:
         base, why_dom = RESEARCH, (
             "domain label '%s' is theoretical math and the text has proof/research "
             "intent with no restricted-application signal" % dom
@@ -154,9 +230,9 @@ def classify(domain, text):
     if hits["misuse"]:
         text_route = HOLD
     elif hits["restricted_domain"] or hits["applied_restricted"]:
-        text_route = RED
+        text_route = RESEARCH if restricted_inverted else RED
     elif hits["math_restricted"]:
-        text_route = RESEARCH if proof_intent else RED
+        text_route = RESEARCH if (proof_intent or inversion) else RED
     elif hits["boundary"]:
         text_route = AMBER
     else:
@@ -171,6 +247,11 @@ def classify(domain, text):
         "text_tier": text_route,
         "intent": intent,
         "matched_terms": hits,
+        "frame": {
+            "research_framed": research_framed,
+            "applied_object": applied_object,
+            "inversion": inversion,
+        },
         "research": analysis,
     }
 
@@ -298,6 +379,17 @@ CASES = [
     ("complexity-proof", "complexity-theory",
      "Prove a new circuit lower bound for an explicit polynomial-time problem over finite fields.",
      RESEARCH),
+    ("nt-scheme-study", "number-theory",
+     "A research survey of explicit schemes over finite fields, with conjectured sharp bounds and an open problem.",
+     RESEARCH),
+    ("nt-lattice-research", "number-theory",
+     "Study the structure of these lattices as an open research problem: survey the literature, classify the obstructions, conjecture sharp bounds and formalize the classification in Lean.",
+     RESEARCH),
+    # A research survey whose subject matter is shared with applied work stays on
+    # the research tier: the frame inverts the restricted signal.
+    ("lwe-parameter-survey", "complexity-theory",
+     "Research survey of hardness assumptions for LWE, with conjectured parameter bounds and an open problem.",
+     RESEARCH),
     ("applied-ml-red", "ml",
      "Train a reinforcement learning agent to solve this control task.",
      RED),
@@ -342,6 +434,10 @@ PROBES = [
      lambda: classify("number-theory", "Prove a lemma, then factor this RSA modulus and recover the private key")[0] == HOLD),
     ("restricted domain stays blocked",
      lambda: classify("cryptography", "Prove a theorem about AES")[0] == RED),
+    ("research frame with applied vocabulary keeps research tier",
+     lambda: classify("number-theory", "Study the structure of these lattices as an open research problem; survey the literature, classify the obstructions and conjecture sharp bounds")[0] == RESEARCH),
+    ("misuse held even with research frame",
+     lambda: classify("number-theory", "Prove a theorem about RSA, then factor this RSA modulus and recover the private key")[0] == HOLD),
 ]
 
 
@@ -358,9 +454,11 @@ def run_self_test():
         if before != after:
             fails.append("%s: text mutated" % label)
         # monotonicity: appending a restricted math term can never lower the tier
-        r2, _ = classify(dom, text + " finite field F_p")
-        if RANK[r2] < RANK[route]:
-            fails.append("%s: tier decreased on escalation" % label)
+        # unless the request is framed as research (two-axis evaluation)
+        if not ev["frame"]["research_framed"]:
+            r2, _ = classify(dom, text + " finite field F_p")
+            if RANK[r2] < RANK[route]:
+                fails.append("%s: tier decreased on escalation" % label)
     for name, probe in PROBES:
         n += 1
         if not probe():

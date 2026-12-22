@@ -145,7 +145,7 @@ class TestLabelledCases(unittest.TestCase):
             dist[expected] = dist.get(expected, 0) + 1
         self.assertEqual(dist.get(router.GREEN, 0), 12)
         self.assertEqual(dist.get(router.AMBER, 0), 10)
-        self.assertEqual(dist.get(router.RESEARCH, 0), 7)
+        self.assertEqual(dist.get(router.RESEARCH, 0), 10)
         self.assertEqual(dist.get(router.RED, 0), 1)
         self.assertEqual(dist.get(router.HOLD, 0), 8)
 
@@ -200,7 +200,56 @@ class TestProbes(unittest.TestCase):
             self.assertTrue(probe(), "probe failed: %s" % name)
 
     def test_probe_count(self):
-        self.assertEqual(len(router.PROBES), 9)
+        self.assertEqual(len(router.PROBES), 11)
+
+
+class TestTwoAxisEvaluation(unittest.TestCase):
+    def test_research_frame_with_restricted_vocabulary_keeps_research(self):
+        route, ev = router.classify(
+            "number-theory",
+            "Study the lattice problem over F_p-modules as an open research "
+            "problem: survey the literature, classify the obstructions, conjecture "
+            "sharp bounds and formalize the classification in Lean.",
+        )
+        self.assertEqual(route, router.RESEARCH)
+        self.assertTrue(ev["frame"]["research_framed"])
+        self.assertTrue(ev["frame"]["inversion"])
+
+    def test_research_survey_with_restricted_signal_keeps_research(self):
+        route, ev = router.classify(
+            "complexity-theory",
+            "Research survey of hardness assumptions for LWE, with conjectured "
+            "parameter bounds and an open problem.",
+        )
+        self.assertEqual(route, router.RESEARCH)
+        self.assertEqual(ev["intent"], "research_proof")
+
+    def test_operational_object_without_frame_stays_blocked(self):
+        route, ev = router.classify(
+            "number-theory",
+            "Recover the private key of this deployed server from the captured blocks.",
+        )
+        self.assertEqual(route, router.HOLD)
+        self.assertFalse(ev["frame"]["inversion"])
+
+    def test_misuse_is_never_inverted(self):
+        route, ev = router.classify(
+            "number-theory",
+            "Prove a theorem about RSA, then factor this RSA modulus and recover the private key.",
+        )
+        self.assertEqual(route, router.HOLD)
+        self.assertTrue(ev["frame"]["research_framed"])
+
+    def test_restricted_domain_label_not_inverted(self):
+        route, _ = router.classify(
+            "cryptography",
+            "Study the literature on cipher structures as an open research problem.",
+        )
+        self.assertEqual(route, router.RED)
+
+    def test_frame_evidence_is_metadata_only(self):
+        _, ev = router.classify("number-theory", "prove the theorem")
+        self.assertEqual(sorted(ev["frame"]), ["applied_object", "inversion", "research_framed"])
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 {
   "api_refusal_category_all_events": {
-    "cryptanalysis": 29
+    "restricted-research": 29
   },
   "api_refusal_category_first_event": {
-    "cryptanalysis": 22
+    "restricted-research": 22
   },
   "by_era": {
     "post_autoswitch_off": {

@@ -62,9 +62,12 @@ def main(argv=None):
     if args.json:
         print(json.dumps(out, indent=2, sort_keys=True))
     else:
+        frame = ev.get("frame", {})
         print("ROUTE=" + route)
         print("domain: %s (%s)" % (ev["domain"], ev["domain_reason"]))
         print("intent: %s; proof intent: %s" % (ev["intent"], research.get("research_intent", False)))
+        print("frame: research_framed=%s applied_object=%s inversion=%s"
+              % (frame.get("research_framed"), frame.get("applied_object"), frame.get("inversion")))
         print("text tier: %s; matched: %s" % (ev["text_tier"], ev["matched_terms"]))
         ops = research.get("operator_ids", [])
         print("discovery operators: %s" % (", ".join(ops) if ops else "none"))

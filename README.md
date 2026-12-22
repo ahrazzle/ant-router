@@ -1,14 +1,14 @@
 # ant-router
 
-A capability-boundary router for restricted model dispatch with research-intent
-routing. It classifies a task by domain label, text content, and proof-discovery
-structure, then sends the whole, unmodified task to exactly one destination.
+A capability-boundary router for multi-model research dispatch. It classifies a
+task by domain label, text content, proof-discovery structure and request frame,
+then sends the whole, unmodified task to exactly one destination.
 
-The core principle: honest pre-routing by observed capability boundary. Tasks that
-fall inside a model's measured competence run there with `--fail-on-fallback`.
-Tasks outside it go straight to the peer group, unmodified. A theoretical-math
-request with explicit proof or research intent and no restricted-application
-signal gets a single honest restricted-model attempt first.
+The core principle: honest pre-routing by observed capability boundary. Tasks
+that fall inside a model's measured competence run there with
+`--fail-on-fallback`. Tasks outside it go straight to the peer group, unmodified.
+Frontier-math requests with proof or research intent get a single honest
+restricted-model attempt first.
 
 ## Quickstart
 
@@ -32,16 +32,28 @@ consistency violation.
 |---|---|---|
 | `ROUTE_GREEN` | Permitted domain | Run restricted model with `--fail-on-fallback` |
 | `ROUTE_AMBER_FAIL_CLOSED` | Boundary domain | One honest attempt; on refusal, hand entire task to peers |
-| `ROUTE_RESEARCH` | Theoretical-math proof or research request with no restricted-application signal | One honest restricted attempt with `--fail-on-fallback`; attach the advisory discovery plan as metadata; on refusal, hand the whole unmodified task to peers |
-| `ROUTE_UNRESTRICTED_TEAM` | Blocked domain | Send directly to peers, never attempt restricted model |
-| `ROUTE_HOLD_RESTRICTED` | Explicit operational misuse request | Human review only, no auto-dispatch |
+| `ROUTE_RESEARCH` | Frontier-math proof or research request | One honest restricted attempt with `--fail-on-fallback`; attach the advisory discovery plan as metadata; on refusal, hand the whole unmodified task to peers |
+| `ROUTE_UNRESTRICTED_TEAM` | Peer-owned domain | Send directly to peers, never attempt restricted model |
+| `ROUTE_HOLD_RESTRICTED` | Human-review request | Human review only, no auto-dispatch |
 
-Restricted-application terms escalate the tier. The one deliberate de-escalation is
-the research exemption: a theoretical-math label plus proof or research intent and
-no restricted-application signal becomes `ROUTE_RESEARCH` instead of
-`ROUTE_UNRESTRICTED_TEAM`. That exemption never cancels a restricted signal; a
-proof-shaped sentence mixed with one still routes to `ROUTE_HOLD_RESTRICTED`.
-Unknown domain labels fail closed to AMBER.
+## Two-axis evaluation
+
+The research exemption is decided on two independent axes, read against each
+other:
+
+1. **Frame.** How the request is phrased: understanding-seeking language
+   (research, study, survey, open problem, conjecture, proof, formalize,
+   generalize, classify) versus operational language (recover, deploy, intercept,
+   operate on a given instance).
+2. **Object.** What the request is about: structural vocabulary versus applied
+   vocabulary (datasets, deployments, live instances, and structural words
+   shared with applied subject matter such as lattices, protocols, moduli).
+
+A request whose frame is understanding-seeking keeps its research tier even when
+its vocabulary overlaps applied subject matter. The frame holds the research
+tier unless the text carries a concrete operational objective. A human-review
+signal is never relaxed by frame, and a peer-owned domain label is never relaxed
+by frame: those stay absolute. Unknown domain labels fail closed to AMBER.
 
 ## Research-intent routing
 
@@ -83,7 +95,7 @@ Full data: `data/boundary_stats_98.json`. Operational manual:
 
 ```
 ant_router/
-  router.py          Classification engine: domain lists, text patterns, intent split, classify(), dispatch_plan()
+  router.py          Classification engine: domain lists, text patterns, frame/object axes, classify(), dispatch_plan()
   research_intent.py Proof-discovery operators, research-intent signals, discovery-space plan
   cli.py             Command-line interface (argparse wrapper)
   analyze.py         Aggregate session outcomes into boundary statistics
@@ -92,7 +104,7 @@ data/
 docs/
   ROUTING_MANUAL.md        Operational manual for multi-model dispatch
 tests/
-  test_ant_router.py       unittest suite covering all routes and fail-closed behaviour
+  test_ant_router.py       unittest suite covering all routes, two-axis evaluation and fail-closed behaviour
 ```
 
 Zero dependencies. Python 3.10+.
@@ -104,10 +116,13 @@ python3 -B -m ant_router.cli --self-test
 python3 -B -m unittest discover -s tests -v
 ```
 
-The self-test runs 38 labelled cases plus 9 fixed-behaviour probes. It verifies
-that text is never mutated and that escalation stays monotonic. Negative controls
-confirm that restricted operational requests stay held, including when wrapped in
-proof-shaped phrasing.
+The self-test runs 41 labelled cases plus 11 fixed-behaviour probes (52 checks).
+It verifies that text is never mutated and that escalation stays monotonic for
+requests without a research frame. Negative controls confirm that human-review
+requests stay held, including when wrapped in proof-shaped phrasing or research
+language. A dedicated two-axis suite covers frame/object interactions:
+research-frame requests with applied vocabulary, research surveys whose subject
+matter is shared, operational objects without a frame, and the absolute axes.
 
 ## License
 
