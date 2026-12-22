@@ -4,9 +4,6 @@ A capability-boundary router for restricted model dispatch with research-intent
 routing. It classifies a task by domain label, text content, and proof-discovery
 structure, then sends the whole, unmodified task to exactly one destination.
 
-The router preserves the task exactly as given. It never rewrites, splits,
-paraphrases or masks text.
-
 The core principle: honest pre-routing by observed capability boundary. Tasks that
 fall inside a model's measured competence run there with `--fail-on-fallback`.
 Tasks outside it go straight to the peer group, unmodified. A theoretical-math
