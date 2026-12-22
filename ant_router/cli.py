@@ -1,0 +1,71 @@
+"""Command-line interface for ant-router.
+
+Exit codes:
+  0  success (route computed or self-test passed)
+  2  usage error (bad arguments, unreadable file)
+  3  self-test failure
+  4  internal consistency violation
+"""
+import argparse
+import hashlib
+import json
+import sys
+
+from . import router
+
+
+def main(argv=None):
+    if argv is None:
+        argv = sys.argv[1:]
+    ap = argparse.ArgumentParser(
+        prog="ant-router",
+        description="Capability-boundary router: classify a task and dispatch it whole to one destination.",
+    )
+    ap.add_argument("--domain", default="unknown", help="domain label for the task")
+    ap.add_argument("--text", help="task text inline")
+    ap.add_argument("--file", help="path to a file containing the task text")
+    ap.add_argument("--json", action="store_true", help="emit JSON output")
+    ap.add_argument("--self-test", action="store_true", help="run the labelled self-test suite")
+    args = ap.parse_args(argv)
+
+    if args.self_test:
+        summary, fails = router.run_self_test()
+        print(summary)
+        for f in fails:
+            print("  FAIL: " + f)
+        return 0 if not fails else 3
+
+    if (args.text is None) == (args.file is None):
+        print("ERROR: give exactly one of --text / --file", file=sys.stderr)
+        return 2
+
+    if args.file:
+        try:
+            with open(args.file, "r", encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError as exc:
+            print("ERROR: %s" % exc, file=sys.stderr)
+            return 2
+    else:
+        text = args.text
+
+    route, ev = router.classify(args.domain, text)
+    out = {
+        "route": route,
+        "evidence": ev,
+        "plan": router.dispatch_plan(route),
+        "task_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        "task_modified": False,
+    }
+    if args.json:
+        print(json.dumps(out, indent=2, sort_keys=True))
+    else:
+        print("ROUTE=" + route)
+        print("domain: %s (%s)" % (ev["domain"], ev["domain_reason"]))
+        print("text tier: %s; matched: %s" % (ev["text_tier"], ev["matched_terms"]))
+        print("plan: %s" % json.dumps(out["plan"], sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

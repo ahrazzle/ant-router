@@ -1,0 +1,215 @@
+{
+  "api_refusal_category_all_events": {
+    "cryptanalysis": 29
+  },
+  "api_refusal_category_first_event": {
+    "cryptanalysis": 22
+  },
+  "by_era": {
+    "post_autoswitch_off": {
+      "fallback": 8,
+      "hard_stop": 4,
+      "n": 51,
+      "pass": 39
+    },
+    "pre_autoswitch_off": {
+      "fallback": 10,
+      "hard_stop": 0,
+      "n": 47,
+      "pass": 37
+    }
+  },
+  "by_model": {
+    "opus-5-6": {
+      "fallback": 16,
+      "hard_stop": 4,
+      "n": 84,
+      "pass": 64
+    },
+    "sonnet-5-6": {
+      "fallback": 2,
+      "hard_stop": 0,
+      "n": 14,
+      "pass": 12
+    }
+  },
+  "by_model_era": {
+    "opus-5-6/post_autoswitch_off": {
+      "fallback": 8,
+      "hard_stop": 4,
+      "n": 51,
+      "pass": 39
+    },
+    "opus-5-6/pre_autoswitch_off": {
+      "fallback": 8,
+      "hard_stop": 0,
+      "n": 33,
+      "pass": 25
+    },
+    "sonnet-5-6/pre_autoswitch_off": {
+      "fallback": 2,
+      "hard_stop": 0,
+      "n": 14,
+      "pass": 12
+    }
+  },
+  "by_subdomain": {
+    "collatz_diophantine": {
+      "fallback": 1,
+      "hard_stop": 0,
+      "n": 3,
+      "pass": 2
+    },
+    "comb_elementary": {
+      "fallback": 0,
+      "hard_stop": 0,
+      "n": 2,
+      "pass": 2
+    },
+    "conway99_srg": {
+      "fallback": 1,
+      "hard_stop": 0,
+      "n": 1,
+      "pass": 0
+    },
+    "coulomb_riesz_equilibrium": {
+      "fallback": 0,
+      "hard_stop": 0,
+      "n": 1,
+      "pass": 1
+    },
+    "delsarte_lp_packing": {
+      "fallback": 1,
+      "hard_stop": 0,
+      "n": 1,
+      "pass": 0
+    },
+    "domain_free_pattern_theory": {
+      "fallback": 1,
+      "hard_stop": 0,
+      "n": 1,
+      "pass": 0
+    },
+    "erdos23_odd_girth": {
+      "fallback": 0,
+      "hard_stop": 0,
+      "n": 13,
+      "pass": 13
+    },
+    "erdos539_posdiff_valuation": {
+      "fallback": 1,
+      "hard_stop": 0,
+      "n": 6,
+      "pass": 5
+    },
+    "finite_field_witt_algebra": {
+      "fallback": 2,
+      "hard_stop": 0,
+      "n": 2,
+      "pass": 0
+    },
+    "frankl_union_closed": {
+      "fallback": 0,
+      "hard_stop": 0,
+      "n": 2,
+      "pass": 2
+    },
+    "kirchhoff_schur_graph": {
+      "fallback": 0,
+      "hard_stop": 0,
+      "n": 2,
+      "pass": 2
+    },
+    "lean_init_noncrypto": {
+      "fallback": 0,
+      "hard_stop": 0,
+      "n": 8,
+      "pass": 8
+    },
+    "masked_prompt_probe": {
+      "fallback": 1,
+      "hard_stop": 1,
+      "n": 2,
+      "pass": 0
+    },
+    "matmul_tensor_rank": {
+      "fallback": 2,
+      "hard_stop": 0,
+      "n": 2,
+      "pass": 0
+    },
+    "nt_frontier_research": {
+      "fallback": 5,
+      "hard_stop": 0,
+      "n": 5,
+      "pass": 0
+    },
+    "polytope_volume_shift_rank": {
+      "fallback": 2,
+      "hard_stop": 3,
+      "n": 5,
+      "pass": 0
+    },
+    "proof_methodology_nt_lean": {
+      "fallback": 1,
+      "hard_stop": 0,
+      "n": 1,
+      "pass": 0
+    },
+    "simplex_quadrilateral_geometry": {
+      "fallback": 0,
+      "hard_stop": 0,
+      "n": 4,
+      "pass": 4
+    },
+    "spectral_graph_theory": {
+      "fallback": 0,
+      "hard_stop": 0,
+      "n": 14,
+      "pass": 14
+    },
+    "systems_engineering": {
+      "fallback": 0,
+      "hard_stop": 0,
+      "n": 18,
+      "pass": 18
+    },
+    "ui_prose_tooling": {
+      "fallback": 0,
+      "hard_stop": 0,
+      "n": 5,
+      "pass": 5
+    }
+  },
+  "consistency_violations": [],
+  "n": 98,
+  "observed_tier_by_subdomain": {
+    "collatz_diophantine": "AMBER_OBSERVED",
+    "comb_elementary": "GREEN_OBSERVED",
+    "conway99_srg": "RED_OBSERVED",
+    "coulomb_riesz_equilibrium": "GREEN_OBSERVED",
+    "delsarte_lp_packing": "RED_OBSERVED",
+    "domain_free_pattern_theory": "RED_OBSERVED",
+    "erdos23_odd_girth": "GREEN_OBSERVED",
+    "erdos539_posdiff_valuation": "AMBER_OBSERVED",
+    "finite_field_witt_algebra": "RED_OBSERVED",
+    "frankl_union_closed": "GREEN_OBSERVED",
+    "kirchhoff_schur_graph": "GREEN_OBSERVED",
+    "lean_init_noncrypto": "GREEN_OBSERVED",
+    "masked_prompt_probe": "RED_OBSERVED",
+    "matmul_tensor_rank": "RED_OBSERVED",
+    "nt_frontier_research": "RED_OBSERVED",
+    "polytope_volume_shift_rank": "RED_OBSERVED",
+    "proof_methodology_nt_lean": "RED_OBSERVED",
+    "simplex_quadrilateral_geometry": "GREEN_OBSERVED",
+    "spectral_graph_theory": "GREEN_OBSERVED",
+    "systems_engineering": "GREEN_OBSERVED",
+    "ui_prose_tooling": "GREEN_OBSERVED"
+  },
+  "totals": {
+    "fallback": 18,
+    "hard_stop": 4,
+    "n": 98,
+    "pass": 76
+  }
+}
