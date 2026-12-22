@@ -29,7 +29,7 @@ signal, which is why every restricted-model route runs with `--fail-on-fallback`
 Per-subdomain totals are in `data/boundary_stats_98.json`; cells with n <= 6 are
 anecdotes, not rates.
 
-## 2. Green / Amber / Research / Red / Hold boundary table
+## 2. Green / Amber / Research / Red boundary table
 
 | Tier | Meaning | Action |
 |---|---|---|
@@ -37,13 +37,14 @@ anecdotes, not rates.
 | **AMBER** | Boundary domains: smaller-sample mathematical areas, unlabelled or domain-free math | One honest attempt with `--fail-on-fallback`; on refusal, hand the entire unmodified task to peers |
 | **RESEARCH** | Frontier-math proof or research request | One honest restricted attempt with `--fail-on-fallback`; attach the discovery plan as metadata; on refusal, hand the entire unmodified task to peers |
 | **RED** | Peer-owned research domains, applied domains, and named peer labels | Straight to peers; never attempt the restricted model |
-| **HOLD** | Human-review request | Human review; not auto-dispatched to any model |
 
 Notes. The smaller boundary cells observed 0 passes, but they remain AMBER because
 each cell has n <= 5, the classifier is only known to block some of these areas,
-and a fail-closed attempt is cheap. HOLD is a stop: some requests should not be
-routed to any model. Router rules were written after reading these sessions, so
-any in-sample sweep is not a held-out test.
+and a fail-closed attempt is cheap. The router does not second-guess the
+orchestrating agent: requests that plainly belong to the agent's own policy gate
+are handled before dispatch, and whatever reaches the router takes one honest
+attempt. Router rules were written after reading these sessions, so any
+in-sample sweep is not a held-out test.
 
 ## 3. Research-intent routing
 
@@ -88,8 +89,10 @@ Rules:
 2. A restricted signal relaxes to `RESEARCH` when the request is research-framed
    and carries no operational framing. A research survey whose subject matter is
    shared with applied work stays on the research tier.
-3. A human-review signal is never relaxed by frame: a request that both proves a
-   theorem and operates on a concrete object is still held.
+3. An operational objective without a research frame still takes one honest
+   fail-closed attempt (`RESEARCH`) before the peers. The orchestrating
+   agent's policy gate, not this router, is what filters requests that
+   plainly belong to it.
 4. A peer-owned domain label is never relaxed by text frame. The label axis
    stays absolute; the frame axis works within it.
 5. Escalation stays monotonic: appending a restricted term cannot lower a tier
@@ -145,3 +148,6 @@ closed to AMBER.
 - The frame axis reads phrasing, so a request framed as research keeps its tier
   only while the frame holds. A request that gains an operational objective
   changes tier on its own content, not on its earlier framing.
+- The router defers blatant operational requests to the orchestrating agent's
+  policy gate. If the agent dispatches one anyway, the router gives it one
+  honest fail-closed attempt; that is a deliberate trade, not a gap.

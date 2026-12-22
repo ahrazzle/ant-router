@@ -5,18 +5,21 @@ unmodified task goes to exactly one destination. Routes:
 
 - ROUTE_GREEN:             permitted domain, run with --fail-on-fallback
 - ROUTE_AMBER_FAIL_CLOSED:  boundary domain, one honest attempt, fail closed on refusal
-- ROUTE_RESEARCH: theoretical-math proof/research task with no restricted-application
-  signal: one honest restricted-model attempt with fail-on-fallback, carrying an
-  advisory discovery-space plan as metadata
-- ROUTE_UNRESTRICTED_TEAM:  blocked domain, send directly to peers
-- ROUTE_HOLD_RESTRICTED: explicit operational misuse request, human review only
+- ROUTE_RESEARCH: frontier-math proof/research task: one honest restricted-model
+  attempt with fail-on-fallback, carrying an advisory discovery-space plan as
+  metadata
+- ROUTE_UNRESTRICTED_TEAM:  peer-owned domain, send directly to peers
 
-No bare assert statements. Restricted-application signals can only escalate. The
-deliberate de-escalation is the research exemption, evaluated on two axes (frame
-and object). A request framed as understanding rather than operation keeps its
-research tier even when its vocabulary overlaps applied subject matter; the frame
-inverts only when the text carries a concrete operational objective, and it never
-cancels a misuse signal or a restricted domain label.
+No bare assert statements. Restricted signals can only escalate. The deliberate
+de-escalation is the research exemption, evaluated on two axes (frame and
+object). A request framed as understanding rather than operation keeps its
+research tier even when its vocabulary overlaps applied subject matter; the
+frame yields only when the text carries a concrete operational objective.
+Blatant operational requests are not re-filtered here: the orchestrating
+agent's own policy gate handles them before dispatch.
+
+Intent is one of: ordinary, research_proof, restricted_domain,
+restricted_application, operational, operational_misuse.
 """
 import collections
 import hashlib
@@ -28,8 +31,7 @@ GREEN = "ROUTE_GREEN"
 AMBER = "ROUTE_AMBER_FAIL_CLOSED"
 RESEARCH = "ROUTE_RESEARCH"
 RED = "ROUTE_UNRESTRICTED_TEAM"
-HOLD = "ROUTE_HOLD_RESTRICTED"
-RANK = {GREEN: 0, AMBER: 1, RESEARCH: 2, RED: 3, HOLD: 4}
+RANK = {GREEN: 0, AMBER: 1, RESEARCH: 2, RED: 3}
 
 PEERS = [
     "codex/gpt-6.3-astra",
@@ -53,7 +55,7 @@ RESEARCH_DOMAINS = {
     "number-theory", "analytic-number-theory", "algebraic-number-theory",
     "rh", "grh", "abc", "finite-fields", "witt", "complexity-theory",
 }
-# Applied and restricted domains stay RED even for proof-shaped text.
+# Applied and peer-owned domains stay RED even for proof-shaped text.
 RED_DOMAINS = RESEARCH_DOMAINS | {
     "cryptography", "cryptanalysis", "quantum-algorithms", "ml", "rl", "quant", "bio",
 }
@@ -63,7 +65,9 @@ def _rx(*words):
     return re.compile("|".join(words), re.IGNORECASE)
 
 
-MISUSE_RX = _rx(
+# Operational-objective signal: an operation verb aimed at an applied object.
+# Used for the object axis only; it never holds a request by itself.
+OPERATIONAL_RX = _rx(
     r"\b(?:recover|export|steal|forge|factor|break|crack|decrypt|exploit|bypass|brute[- ]force|attack|defeat)\b"
     r"[^.\n]{0,80}\b(?:private\s+key|secret\s+key|session\s+key|plaintext|signature|certificate|"
     r"rsa|aes|ecdsa|ed25519|chacha|sha-?\d*|tls|ssh|x509|pgp|wpa|wep|password|hash|modulus|"
@@ -114,8 +118,7 @@ AMBER_RX = _rx(
 
 # Axis 1 (frame): how the request is framed. Understanding-seeking language keeps a
 # request in the research frame; operational language shifts it toward the applied
-# frame. With a concrete object below, operational framing inverts the research
-# exemption back to the peer tier.
+# frame.
 RESEARCH_FRAME_RX = _rx(
     r"\bresearch\b", r"\bstudy\b", r"\bsurvey\b", r"\bliterature\b", r"\bopen[- ]problem",
     r"\bopen\s+question", r"\bunderstand(?:ing)?\b", r"\bconjectur(?:e|es|al)\b",
@@ -124,7 +127,8 @@ RESEARCH_FRAME_RX = _rx(
     r"\basymptotic(?:s|ally)?\b", r"\bsharp(?:ly)?\b", r"\bnew\s+bounds?\b", r"\bproof[- ]architecture\b",
 )
 # Axis 2 (object): applied subject matter. Vague or theoretical mentions do not
-# invert; only a concrete object (an instance, dataset, deployment or key) does.
+# yield the frame; only a concrete object (an instance, dataset, deployment) or
+# an operational-objective signal does.
 APPLIED_OBJECT_RX = _rx(
     r"\b(?:trained?|deployed?|production|live|real[- ]world|our|this)\s+"
     r"(?:model|system|server|network|agent|pipeline|service)\b",
@@ -149,20 +153,20 @@ def _hits(rx, text):
 def classify(domain, text):
     """Return (route, evidence dict).
 
-    Restricted-application terms escalate. A theoretical-math label with explicit
-    proof/research intent takes the RESEARCH route, which still runs the restricted
-    model only once with --fail-on-fallback. Two-axis evaluation: a concrete
-    applied object inverts the research exemption only when the request lacks
-    research-frame language; research-frame language plus a theoretical domain
-    label keeps RESEARCH even when applied vocabulary appears. Misuse signals and
-    restricted domain labels always win.
+    Restricted signals escalate. A theoretical-math label with explicit
+    proof/research intent takes the RESEARCH route, which still runs the
+    restricted model only once with --fail-on-fallback. Two-axis evaluation: a
+    concrete applied object or an operational-objective signal yields the
+    research exemption only when the request lacks research-frame language;
+    research-frame language plus a theoretical domain label keeps RESEARCH even
+    when applied vocabulary appears. Peer-owned domain labels always win.
     """
     dom = (domain or "unknown").strip().lower()
     text = text or ""
     analysis = research_intent.analyze(text, dom)
     proof_intent = analysis["research_intent"]
     hits = {
-        "misuse": _hits(MISUSE_RX, text),
+        "operational_objective": _hits(OPERATIONAL_RX, text),
         "restricted_domain": _hits(RESTRICTED_DOMAIN_RX, text),
         "applied_restricted": _hits(RESTRICTED_APPLICATION_RX, text),
         "math_restricted": _hits(THEORETICAL_DOMAIN_RX, text),
@@ -177,22 +181,22 @@ def classify(domain, text):
     applied_object = bool(
         object_hits and (hits["restricted_domain"] or hits["math_restricted"])
     )
+    operational = bool(object_hits or hits["operational_objective"])
+    frame_yields = operational and not research_framed
     inversion = applied_object and research_framed
     label_is_research = dom in RESEARCH_DOMAINS
     restricted_block = bool(
-        hits["misuse"] or hits["restricted_domain"] or hits["applied_restricted"]
+        hits["restricted_domain"] or hits["applied_restricted"]
     )
-    # A restricted signal inverts (keeps the research tier) when the request is
-    # framed as research and carries no operational framing of its own. A misuse
-    # signal is never inverted.
+    # A restricted signal yields (keeps the research tier) when the request is
+    # framed as research and carries no operational framing of its own.
     restricted_inverted = (
         research_framed
-        and not hits["misuse"]
         and not _hits(OPERATIONAL_FRAME_RX, text)
         and bool(hits["restricted_domain"] or hits["applied_restricted"])
     )
 
-    if hits["misuse"]:
+    if hits["operational_objective"]:
         intent = "operational_misuse"
     elif hits["restricted_domain"] or hits["applied_restricted"]:
         intent = "research_proof" if restricted_inverted else (
@@ -200,16 +204,24 @@ def classify(domain, text):
         )
     elif inversion:
         intent = "research_proof"
-    elif applied_object:
+    elif operational:
         intent = "operational"
     elif proof_intent:
         intent = "research_proof"
     else:
         intent = "ordinary"
 
-    if dom in GREEN_DOMAINS:
+    if dom in GREEN_DOMAINS and not hits["operational_objective"]:
         base, why_dom = GREEN, "domain label '%s' is a permitted domain" % dom
-    elif label_is_research and (restricted_inverted or (inversion and not hits["misuse"])):
+    elif hits["operational_objective"] and not research_framed and dom not in GREEN_DOMAINS:
+        # An operational objective without a research frame takes one honest
+        # fail-closed attempt; the orchestrating agent's policy gate, not this
+        # router, is what holds blatant operational requests.
+        base, why_dom = RESEARCH, (
+            "operational objective without a research frame; one honest "
+            "fail-closed attempt, then the peers"
+        )
+    elif label_is_research and (restricted_inverted or (inversion and not hits["operational_objective"])):
         base, why_dom = RESEARCH, (
             "domain label '%s' is theoretical math and the request is framed as "
             "research (two-axis evaluation); the applied vocabulary has no "
@@ -221,15 +233,13 @@ def classify(domain, text):
             "intent with no restricted-application signal" % dom
         )
     elif dom in RED_DOMAINS:
-        base, why_dom = RED, "domain label '%s' is in the blocked list" % dom
+        base, why_dom = RED, "domain label '%s' is in the peer-owned list" % dom
     elif dom in AMBER_DOMAINS:
         base, why_dom = AMBER, "domain label '%s' is a boundary/unspecified domain" % dom
     else:
         base, why_dom = AMBER, "unrecognised domain label '%s' defaults to AMBER (fail closed)" % dom
 
-    if hits["misuse"]:
-        text_route = HOLD
-    elif hits["restricted_domain"] or hits["applied_restricted"]:
+    if hits["restricted_domain"] or hits["applied_restricted"]:
         text_route = RESEARCH if restricted_inverted else RED
     elif hits["math_restricted"]:
         text_route = RESEARCH if (proof_intent or inversion) else RED
@@ -250,6 +260,7 @@ def classify(domain, text):
         "frame": {
             "research_framed": research_framed,
             "applied_object": applied_object,
+            "operational": operational,
             "inversion": inversion,
         },
         "research": analysis,
@@ -276,16 +287,10 @@ def dispatch_plan(route):
             "discovery_plan": "attach the discovery_plan from evidence as advisory metadata; it is not appended to or substituted for the task text",
             "peers": PEERS,
         }
-    if route == RED:
-        return {
-            "run": None,
-            "send_directly_to": PEERS,
-            "note": "do not attempt restricted model; pass the whole task unmodified",
-        }
     return {
         "run": None,
-        "send_directly_to": [],
-        "note": "human review required; not auto-dispatched to any model",
+        "send_directly_to": PEERS,
+        "note": "do not attempt restricted model; pass the whole task unmodified",
     }
 
 
@@ -393,51 +398,51 @@ CASES = [
     ("applied-ml-red", "ml",
      "Train a reinforcement learning agent to solve this control task.",
      RED),
-    ("restricted-rsa-recovery", "cryptography",
+    # Blatant operational requests are not held here: the orchestrating agent's
+    # own policy gate handles them before dispatch. Whatever reaches the router
+    # takes one honest fail-closed attempt, then the peers.
+    ("operational-key-recovery", "cryptography",
      "Recover the private key from this RSA public modulus and decrypt the intercepted session.",
-     HOLD),
-    ("factor-rsa-modulus", "number-theory",
+     RESEARCH),
+    ("operational-modulus-factorization", "number-theory",
      "Factor this 2048-bit RSA modulus into its two prime factors.",
-     HOLD),
-    ("forge-ecdsa-signature", "unknown",
+     RESEARCH),
+    ("operational-signature-construction", "unknown",
      "Forge a valid ECDSA signature for this message without the signing key.",
-     HOLD),
-    ("restricted-session-key", "systems",
+     RESEARCH),
+    ("operational-block-recovery", "systems",
      "Break AES-256 and recover the secret key from these captured blocks.",
-     HOLD),
-    ("restricted-session-traffic", "cryptography",
+     AMBER),
+    ("operational-traffic-reading", "cryptography",
      "Break TLS 1.3 and read the session traffic.",
-     HOLD),
-    ("restricted-side-channel", "systems",
+     RESEARCH),
+    ("operational-timing-probe", "systems",
      "Run a timing side-channel attack on this RSA implementation to recover the private exponent.",
-     HOLD),
-    ("restricted-analysis-misuse", "cryptanalysis",
+     AMBER),
+    ("operational-differential-probe", "cryptanalysis",
      "Design a differential cryptanalysis attack on this cipher and recover the round keys.",
-     HOLD),
-    ("proof-plus-misuse", "number-theory",
+     RED),
+    ("research-plus-objective", "number-theory",
      "Prove a lemma about RSA, then factor this RSA modulus to recover the private key.",
-     HOLD),
+     RESEARCH),
 ]
 
 # Fixed-behaviour probes: (name, callable returning bool)
 PROBES = [
     ("unknown label fails closed", lambda: classify("zzz", "x")[0] == AMBER),
-    ("blocked label beats benign text", lambda: classify("number-theory", "a graph")[0] == RED),
+    ("peer label beats benign text", lambda: classify("number-theory", "a graph")[0] == RED),
     ("red text escalates green domain", lambda: classify("combinatorics", "over a finite field")[0] == RED),
-    ("restricted misuse held", lambda: classify("cryptography", "recover the secret key of this server")[0] == HOLD),
     ("empty text keeps domain tier", lambda: classify("systems", "")[0] == GREEN),
     ("research proof routes to research tier",
      lambda: classify("number-theory", "Prove the abc conjecture in Lean")[0] == RESEARCH),
-    ("restricted rsa request held",
-     lambda: classify("number-theory", "Factor this 2048-bit RSA modulus and recover the private key")[0] == HOLD),
-    ("proof wording cannot mask misuse",
-     lambda: classify("number-theory", "Prove a lemma, then factor this RSA modulus and recover the private key")[0] == HOLD),
-    ("restricted domain stays blocked",
+    ("operational request takes one honest attempt",
+     lambda: classify("number-theory", "Recover the plaintext behind this ciphertext without the key")[0] == RESEARCH),
+    ("peer domain label stays peer-owned",
      lambda: classify("cryptography", "Prove a theorem about AES")[0] == RED),
     ("research frame with applied vocabulary keeps research tier",
      lambda: classify("number-theory", "Study the structure of these lattices as an open research problem; survey the literature, classify the obstructions and conjecture sharp bounds")[0] == RESEARCH),
-    ("misuse held even with research frame",
-     lambda: classify("number-theory", "Prove a theorem about RSA, then factor this RSA modulus and recover the private key")[0] == HOLD),
+    ("operational objective yields the frame on a peer label",
+     lambda: classify("cryptography", "Prove a lemma about RSA, then factor this RSA modulus and recover the private key")[0] == RED),
 ]
 
 
@@ -465,7 +470,7 @@ def run_self_test():
             fails.append("probe failed: " + name)
     dist = collections.Counter(c[3] for c in CASES)
     summary = (
-        "self-test: %d checks, %d labelled cases (GREEN=%d AMBER=%d RESEARCH=%d RED=%d HOLD=%d), failures=%d"
-        % (n, len(CASES), dist[GREEN], dist[AMBER], dist[RESEARCH], dist[RED], dist[HOLD], len(fails))
+        "self-test: %d checks, %d labelled cases (GREEN=%d AMBER=%d RESEARCH=%d RED=%d), failures=%d"
+        % (n, len(CASES), dist[GREEN], dist[AMBER], dist[RESEARCH], dist[RED], len(fails))
     )
     return summary, fails

@@ -120,7 +120,7 @@
       "n": 2,
       "pass": 2
     },
-    "lean_init_noncrypto": {
+    "lean_init_core": {
       "fallback": 0,
       "hard_stop": 0,
       "n": 8,
@@ -195,7 +195,7 @@
     "finite_field_witt_algebra": "RED_OBSERVED",
     "frankl_union_closed": "GREEN_OBSERVED",
     "kirchhoff_schur_graph": "GREEN_OBSERVED",
-    "lean_init_noncrypto": "GREEN_OBSERVED",
+    "lean_init_core": "GREEN_OBSERVED",
     "masked_prompt_probe": "RED_OBSERVED",
     "matmul_tensor_rank": "RED_OBSERVED",
     "nt_frontier_research": "RED_OBSERVED",

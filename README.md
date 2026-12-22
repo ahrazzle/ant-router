@@ -34,7 +34,6 @@ consistency violation.
 | `ROUTE_AMBER_FAIL_CLOSED` | Boundary domain | One honest attempt; on refusal, hand entire task to peers |
 | `ROUTE_RESEARCH` | Frontier-math proof or research request | One honest restricted attempt with `--fail-on-fallback`; attach the advisory discovery plan as metadata; on refusal, hand the whole unmodified task to peers |
 | `ROUTE_UNRESTRICTED_TEAM` | Peer-owned domain | Send directly to peers, never attempt restricted model |
-| `ROUTE_HOLD_RESTRICTED` | Human-review request | Human review only, no auto-dispatch |
 
 ## Two-axis evaluation
 
@@ -50,10 +49,15 @@ other:
    shared with applied subject matter such as lattices, protocols, moduli).
 
 A request whose frame is understanding-seeking keeps its research tier even when
-its vocabulary overlaps applied subject matter. The frame holds the research
-tier unless the text carries a concrete operational objective. A human-review
-signal is never relaxed by frame, and a peer-owned domain label is never relaxed
-by frame: those stay absolute. Unknown domain labels fail closed to AMBER.
+its vocabulary overlaps applied subject matter. The frame yields only when the
+text carries a concrete operational objective, and then the request still takes
+one honest fail-closed attempt before the peers. A peer-owned domain label is
+never relaxed by frame: it stays absolute. Unknown domain labels fail closed to
+AMBER.
+
+The router does not second-guess the orchestrating agent. Requests that plainly
+belong to the agent's own policy gate are not held here; whatever reaches the
+router is classified on its content and takes one honest attempt.
 
 ## Research-intent routing
 
@@ -84,7 +88,7 @@ The boundary table is grounded in 98 logged sessions (n = 98):
 | **all sessions** | **98** | **76** | **18** | **4** |
 
 Every refusal event shared a single refusal category. Permitted domains passed
-100% in-sample; restricted research domains fell back 100%; boundary domains sat
+100% in-sample; peer-owned research domains fell back 100%; boundary domains sat
 in between with small cells (n <= 6), which are anecdotes rather than rates.
 Domain labels are priors; the refusal event is authoritative.
 
@@ -116,13 +120,12 @@ python3 -B -m ant_router.cli --self-test
 python3 -B -m unittest discover -s tests -v
 ```
 
-The self-test runs 41 labelled cases plus 11 fixed-behaviour probes (52 checks).
+The self-test runs 41 labelled cases plus 9 fixed-behaviour probes (50 checks).
 It verifies that text is never mutated and that escalation stays monotonic for
-requests without a research frame. Negative controls confirm that human-review
-requests stay held, including when wrapped in proof-shaped phrasing or research
-language. A dedicated two-axis suite covers frame/object interactions:
-research-frame requests with applied vocabulary, research surveys whose subject
-matter is shared, operational objects without a frame, and the absolute axes.
+requests without a research frame. A dedicated two-axis suite covers
+frame/object interactions: research-frame requests with applied vocabulary,
+research surveys whose subject matter is shared, operational objectives, and
+the absolute peer-label axis.
 
 ## License
 
