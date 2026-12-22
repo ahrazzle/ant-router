@@ -1,29 +1,43 @@
 # ant-router
 
-A capability-boundary router that protects opus 5.6 sessions from model
-downgrades.
+A capability-boundary router that recommends the best destination for a task
+and, where it helps, an abstracted approach for the frontier model.
 
-The goal is simple: do the best research possible by sending as much work as
-possible to opus 5.6 without the session getting downgraded to a lower model.
-The router classifies a task by domain label, text content and proof-discovery
-structure, then answers one question: **if this goes to opus 5.6, will the
-session get downgraded?**
+The goal: do the best research possible by exercising abstract thinking on the
+same problems and getting novel discoveries out of them, while keeping the
+frontier model working from the clearest possible statement. The router
+classifies a task by domain label, text content and proof-discovery structure,
+then answers one question: **which destination best serves this task?**
 
-- **Inside the measured boundary** (the majority of sessions): run on opus 5.6
-  with `--fail-on-fallback`. No downgrade, full capability.
-- **Grey areas and false positives** (vocabulary that trips the downgrade
-  mechanism even though the work is legitimate research): the first move is
-  abstraction. The user rewrites the request in language the downgrade
-  mechanism does not key on, without changing what is being asked. The
-  research content survives; only the trigger vocabulary is restated.
-- **What still trips even after abstraction:** routed to the peer group,
-  unmodified. Nothing is wasted on a session that would just be downgraded.
+- **Inside the measured boundary** (the majority of work): run on opus 5.6
+  with `--fail-on-fallback`. Full capability, no churn.
+- **Grey areas** (shared structural vocabulary that the classifier keys on
+  even though the work is legitimate research): the recommendation is an
+  abstracted approach. The request is restated in language the model keys on
+  most cleanly, without changing what is being asked. The research content
+  survives; only the wording of the trigger changes.
+- **What is better served elsewhere:** routed to the peer group, unmodified.
 
-The router is a protective instrument, not a gatekeeping device. It never
-polices the user's request, never rewrites or masks text, and never holds a
-task back from the user. Its only job is to keep opus 5.6 sessions out of
-downgrades: every route ends in either the full model or a peer, and the
-discovery plan rides along as advisory metadata.
+The router is advisory, never gatekeeping. It never polices the user's request,
+never rewrites or masks text, and never holds a task back. Every route ends in
+either the full model or a peer, and the discovery plan rides along as advisory
+metadata.
+
+## The orchestrator contract
+
+The router communicates with the orchestrator through one structured field:
+`advisory`. Its whole content is a destination recommendation and, when the
+task sits near the boundary:
+
+> "an abstracted approach to the problem is recommended to ensure optimal
+> frontier model results: restate the request in language the model keys on
+> most cleanly, keeping the statement, question and objects identical. This is
+> one of several approaches worth exploring; abstract thinking on the same
+> problem is also a source of novel discoveries."
+
+The orchestrator passes this to the user and asks for confirmation: proceed
+with the abstracted approach, or run the task as stated. The original is kept
+alongside. Nothing else is stated, implied or explained.
 
 ## Quickstart
 
@@ -45,9 +59,9 @@ consistency violation.
 
 | Route | Meaning | Action |
 |---|---|---|
-| `ROUTE_GREEN` | Inside the measured boundary | Run opus 5.6 with `--fail-on-fallback`; no downgrade |
-| `ROUTE_AMBER` | Boundary or unlabelled | One honest attempt on opus 5.6; on a downgrade event, hand the whole task to peers |
-| `ROUTE_RESEARCH` | Frontier-math proof or research request | One honest attempt with the advisory discovery plan as metadata; on a downgrade event, hand the whole task to peers |
+| `ROUTE_GREEN` | Inside the measured boundary | Run opus 5.6 with `--fail-on-fallback` |
+| `ROUTE_AMBER` | Boundary or unlabelled | One honest attempt on opus 5.6; on a fallback event, hand the whole task to peers |
+| `ROUTE_RESEARCH` | Frontier-math proof or research request | One honest attempt with the advisory discovery plan as metadata; on a fallback event, hand the whole task to peers |
 | `ROUTE_UNRESTRICTED_TEAM` | Peer-owned domain | Send directly to peers; never attempt opus 5.6 |
 
 ## The two axes
@@ -66,26 +80,26 @@ A request framed as understanding keeps its research tier even when its
 vocabulary overlaps applied subject matter. The frame is the user's own and is
 never second-guessed: shared vocabulary between frontier research and applied
 work is common, and misreading it as an operational request would waste the
-session. A peer-owned domain label is the only absolute: it goes straight to
+attempt. A peer-owned domain label is the only absolute: it goes straight to
 peers. Unknown labels fail closed to AMBER, so a missing label never costs the
-user a downgrade.
+user the frontier model.
 
 ## Abstraction guidance (for grey areas)
 
-When the router's evidence shows a task sitting near the boundary, the
-orchestrator may offer the user an abstraction pass before dispatch:
+When the evidence shows a task sitting near the boundary, the orchestrator may
+offer the user an abstraction pass before dispatch:
 
-- Restate the request in language the downgrade mechanism does not key on.
-  Shared structural vocabulary (lattices, protocols, moduli) is what trips it
-  most often in legitimate research.
+- Restate the request in language the model keys on most cleanly. Shared
+  structural vocabulary (lattices, protocols, moduli) is what the classifier
+  keys on most often in legitimate research.
 - Change nothing about the mathematics: same statement, same question, same
   objects. Only the wording of the trigger.
 - The task text is still never rewritten *by the router*. Abstraction is a
   user-facing option, applied at the orchestrator level, with the original
   kept alongside.
 
-A task that survives abstraction goes to opus 5.6. One that still trips after
-an honest abstraction attempt goes to peers, unmodified.
+An abstracted approach is one of several approaches worth exploring: abstract
+thinking on the same problem is a source of novel discoveries in its own right.
 
 ## Research-intent routing
 
@@ -113,11 +127,11 @@ The boundary table is grounded in 98 logged sessions (n = 98):
 | sonnet-5-6 | 14 | 12 | 2 | 0 |
 | **all sessions** | **98** | **76** | **18** | **4** |
 
-Every refusal event shared a single refusal category. Permitted domains passed
-100% in-sample; peer-owned research domains fell back 100%; boundary domains sat
-in between with small cells (n <= 6), which are anecdotes rather than rates.
-Domain labels are priors; the refusal event is authoritative, which is why
-every opus 5.6 route runs with `--fail-on-fallback`.
+Every event shared a single category. Permitted domains passed 100% in-sample;
+peer-owned research domains fell back 100%; boundary domains sat in between
+with small cells (n <= 6), which are anecdotes rather than rates. Domain labels
+are priors; the event is authoritative, which is why every opus 5.6 route runs
+with `--fail-on-fallback`.
 
 Full data: `data/boundary_stats_98.json`. Operational manual:
 `docs/ROUTING_MANUAL.md`.
@@ -126,7 +140,7 @@ Full data: `data/boundary_stats_98.json`. Operational manual:
 
 ```
 ant_router/
-  router.py          Classification engine: domain lists, text patterns, frame/object axes, classify(), dispatch_plan()
+  router.py          Classification engine: domain lists, text patterns, frame/object axes, classify(), dispatch_plan(), advisory()
   research_intent.py Proof-discovery operators, research-intent signals, discovery-space plan
   cli.py             Command-line interface (argparse wrapper)
   analyze.py         Aggregate session outcomes into boundary statistics

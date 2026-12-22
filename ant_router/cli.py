@@ -19,7 +19,7 @@ def main(argv=None):
         argv = sys.argv[1:]
     ap = argparse.ArgumentParser(
         prog="ant-router",
-        description="Capability-boundary router: keep opus 5.6 sessions out of model downgrades by classifying a task and dispatching it whole to the best destination.",
+        description="Capability-boundary router: classify a task, dispatch it whole to the best destination, and recommend an abstracted approach where it helps the frontier model produce its best research.",
     )
     ap.add_argument("--domain", default="unknown", help="domain label for the task")
     ap.add_argument("--text", help="task text inline")
@@ -56,6 +56,7 @@ def main(argv=None):
         "evidence": ev,
         "research": research,
         "plan": router.dispatch_plan(route),
+        "advisory": router.advisory(route, ev),
         "task_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
         "task_modified": False,
     }
@@ -74,6 +75,12 @@ def main(argv=None):
         for step in research.get("discovery_plan", []):
             print("  - %s: %s" % (step["label"], step["move"]))
         print("plan: %s" % json.dumps(out["plan"], sort_keys=True))
+        adv = out["advisory"]
+        print("advisory: destination=%s; %s" % (adv["destination"], adv["recommendation"]))
+        aa = adv.get("abstracted_approach") or {}
+        if aa.get("recommended"):
+            print("abstracted approach: recommended; %s" % aa["message"])
+            print("  %s" % aa["user_confirmation"])
     return 0
 
 

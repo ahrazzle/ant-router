@@ -156,6 +156,46 @@ class TestLabelledCases(unittest.TestCase):
         self.assertEqual(dist.get(router.RED, 0), 2)
 
 
+class TestAdvisory(unittest.TestCase):
+    def test_green_advisory(self):
+        route, ev = router.classify("lean", "Zero-import Lean 4 formalization of a theorem.")
+        adv = router.advisory(route, ev)
+        self.assertEqual(adv["destination"], "opus-5-6")
+        self.assertIsNone(adv["abstracted_approach"])
+
+    def test_red_advisory(self):
+        route, ev = router.classify("cryptography", "Prove a theorem about AES.")
+        adv = router.advisory(route, ev)
+        self.assertEqual(adv["destination"], "peers")
+        self.assertIsNone(adv["abstracted_approach"])
+
+    def test_near_boundary_recommends_abstracted_approach(self):
+        route, ev = router.classify("collatz", "Collatz cycle obstructions with exact arithmetic.")
+        adv = router.advisory(route, ev)
+        self.assertEqual(adv["destination"], "opus-5-6")
+        aa = adv["abstracted_approach"]
+        self.assertTrue(aa["recommended"])
+        self.assertIn("optimal frontier model results", aa["message"])
+        self.assertIn("novel discoveries", aa["message"])
+        self.assertIn("proceed with the abstracted approach", aa["user_confirmation"])
+
+    def test_research_advisory_has_no_abstracted_recommendation(self):
+        route, ev = router.classify("number-theory", "Prove the abc conjecture in Lean.")
+        adv = router.advisory(route, ev)
+        self.assertEqual(adv["destination"], "opus-5-6")
+        self.assertFalse(adv["abstracted_approach"]["recommended"])
+
+    def test_advisory_is_pure_metadata(self):
+        for label, dom, text, _ in router.CASES:
+            before = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            route, ev = router.classify(dom, text)
+            adv = router.advisory(route, ev)
+            self.assertIn(adv["destination"], ("opus-5-6", "peers"))
+            self.assertIsInstance(adv["recommendation"], str)
+            after = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            self.assertEqual(before, after, "case %s: text was mutated" % label)
+
+
 class TestDispatchPlan(unittest.TestCase):
     def test_green_plan(self):
         plan = router.dispatch_plan(router.GREEN)
