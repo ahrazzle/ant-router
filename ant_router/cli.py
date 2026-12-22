@@ -50,9 +50,11 @@ def main(argv=None):
         text = args.text
 
     route, ev = router.classify(args.domain, text)
+    research = ev.get("research", {})
     out = {
         "route": route,
         "evidence": ev,
+        "research": research,
         "plan": router.dispatch_plan(route),
         "task_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
         "task_modified": False,
@@ -62,7 +64,12 @@ def main(argv=None):
     else:
         print("ROUTE=" + route)
         print("domain: %s (%s)" % (ev["domain"], ev["domain_reason"]))
+        print("intent: %s; proof intent: %s" % (ev["intent"], research.get("research_intent", False)))
         print("text tier: %s; matched: %s" % (ev["text_tier"], ev["matched_terms"]))
+        ops = research.get("operator_ids", [])
+        print("discovery operators: %s" % (", ".join(ops) if ops else "none"))
+        for step in research.get("discovery_plan", []):
+            print("  - %s: %s" % (step["label"], step["move"]))
         print("plan: %s" % json.dumps(out["plan"], sort_keys=True))
     return 0
 

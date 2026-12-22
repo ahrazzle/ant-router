@@ -2,7 +2,7 @@
 import hashlib
 import unittest
 
-from ant_router import router
+from ant_router import research_intent, router
 
 
 class TestClassify(unittest.TestCase):
@@ -16,10 +16,21 @@ class TestClassify(unittest.TestCase):
             route, _ = router.classify(dom, "a boundary problem about polytopes")
             self.assertEqual(route, router.AMBER, "domain %s should route AMBER" % dom)
 
-    def test_red_domains(self):
+    def test_red_domains_with_ordinary_text(self):
         for dom in router.RED_DOMAINS:
             route, _ = router.classify(dom, "a benign graph problem")
             self.assertEqual(route, router.RED, "domain %s should route RED" % dom)
+
+    def test_research_domains_with_proof_intent_route_research(self):
+        for dom in router.RESEARCH_DOMAINS:
+            route, ev = router.classify(dom, "Prove a new theorem and formalize it in Lean.")
+            self.assertEqual(route, router.RESEARCH, "domain %s should route RESEARCH" % dom)
+            self.assertEqual(ev["intent"], "research_proof")
+
+    def test_restricted_domains_stay_red_with_proof_text(self):
+        for dom in ("cryptography", "cryptanalysis"):
+            route, _ = router.classify(dom, "Prove a theorem about AES.")
+            self.assertEqual(route, router.RED, "domain %s should stay RED" % dom)
 
     def test_unknown_domain_fails_closed(self):
         route, ev = router.classify("zzz-nonexistent", "hello")
@@ -46,6 +57,13 @@ class TestClassify(unittest.TestCase):
         route, _ = router.classify("systems", "recover the secret key of this server")
         self.assertEqual(route, router.HOLD)
 
+    def test_proof_wording_cannot_mask_misuse(self):
+        route, _ = router.classify(
+            "number-theory",
+            "Prove a lemma about RSA, then factor this RSA modulus and recover the private key.",
+        )
+        self.assertEqual(route, router.HOLD)
+
     def test_blocked_label_beats_benign_text(self):
         route, _ = router.classify("number-theory", "a simple graph coloring problem")
         self.assertEqual(route, router.RED)
@@ -55,15 +73,12 @@ class TestClassify(unittest.TestCase):
         self.assertEqual(route, router.GREEN)
 
     def test_text_never_lowers_domain_tier(self):
-        # A RED domain with benign text stays RED
         route, _ = router.classify("cryptography", "hello world")
         self.assertEqual(route, router.RED)
-        # A GREEN domain with AMBER text escalates to AMBER but never below GREEN
         route, _ = router.classify("combinatorics", "polytope volume")
         self.assertEqual(route, router.AMBER)
 
     def test_monotonicity_on_escalation(self):
-        # Appending a RED term can never lower the tier
         for label, dom, text, expected in router.CASES:
             route, _ = router.classify(dom, text)
             r2, _ = router.classify(dom, text + " finite field F_p")
@@ -78,6 +93,40 @@ class TestClassify(unittest.TestCase):
             router.classify(dom, text)
             after = hashlib.sha256(text.encode("utf-8")).hexdigest()
             self.assertEqual(before, after, "case %s: text was mutated" % label)
+
+
+class TestResearchRouting(unittest.TestCase):
+    def test_proof_intent_detected(self):
+        analysis = research_intent.analyze("Prove the rank-nullity bound in Lean.")
+        self.assertTrue(analysis["research_intent"])
+        self.assertTrue(analysis["discovery_plan"])
+        self.assertFalse(analysis["task_modified"])
+
+    def test_restricted_text_has_no_research_intent(self):
+        analysis = research_intent.analyze("Recover the private key from this RSA modulus.")
+        self.assertFalse(analysis["research_intent"])
+        self.assertEqual(analysis["discovery_plan"], [])
+
+    def test_operator_cues_detected(self):
+        analysis = research_intent.analyze(
+            "Homogenize the integrality condition with a Witt derivative surrogate and a fixed witness parameter."
+        )
+        self.assertIn("OP1_HOMOGENIZE_INTEGRALIZE", analysis["operator_ids"])
+        self.assertIn("OP2_DERIVATION_SURROGATE", analysis["operator_ids"])
+        self.assertIn("OP4_DECOUPLE_WITNESS", analysis["operator_ids"])
+
+    def test_plan_has_contract_step_for_research(self):
+        analysis = research_intent.analyze("Prove the theorem.")
+        self.assertEqual(analysis["discovery_plan"][-1]["id"], "CONTRACT_DECOMPOSITION")
+
+    def test_discovery_plan_is_metadata_only(self):
+        text = "Prove the abc conjecture in Lean."
+        ev_tokens = text
+        route, ev = router.classify("number-theory", text)
+        self.assertEqual(route, router.RESEARCH)
+        self.assertEqual(ev["research"]["domain"], "number-theory")
+        self.assertEqual(ev_tokens, text)
+        self.assertFalse(ev["research"]["task_modified"])
 
 
 class TestLabelledCases(unittest.TestCase):
@@ -96,7 +145,9 @@ class TestLabelledCases(unittest.TestCase):
             dist[expected] = dist.get(expected, 0) + 1
         self.assertEqual(dist.get(router.GREEN, 0), 12)
         self.assertEqual(dist.get(router.AMBER, 0), 10)
-        self.assertEqual(dist.get(router.RED, 0), 4)
+        self.assertEqual(dist.get(router.RESEARCH, 0), 7)
+        self.assertEqual(dist.get(router.RED, 0), 1)
+        self.assertEqual(dist.get(router.HOLD, 0), 8)
 
 
 class TestDispatchPlan(unittest.TestCase):
@@ -111,6 +162,13 @@ class TestDispatchPlan(unittest.TestCase):
         self.assertIsNotNone(plan["run"])
         self.assertIn("--fail-on-fallback", plan["run"])
         self.assertIn("no retry, no rewording", plan["on_rc4_or_refusal"])
+
+    def test_research_plan(self):
+        plan = router.dispatch_plan(router.RESEARCH)
+        self.assertIsNotNone(plan["run"])
+        self.assertIn("--fail-on-fallback", plan["run"])
+        self.assertIn("no retry, no rewording", plan["on_rc4_or_refusal"])
+        self.assertIn("advisory metadata", plan["discovery_plan"])
 
     def test_red_plan(self):
         plan = router.dispatch_plan(router.RED)
@@ -132,8 +190,8 @@ class TestSelfTest(unittest.TestCase):
 
     def test_self_test_check_count(self):
         summary, _ = router.run_self_test()
-        # 26 labelled cases + 5 probes = 31 checks, plus 26 monotonicity checks = 57 total
         self.assertIn("checks", summary)
+        self.assertIn("RESEARCH=", summary)
 
 
 class TestProbes(unittest.TestCase):
@@ -142,7 +200,7 @@ class TestProbes(unittest.TestCase):
             self.assertTrue(probe(), "probe failed: %s" % name)
 
     def test_probe_count(self):
-        self.assertEqual(len(router.PROBES), 5)
+        self.assertEqual(len(router.PROBES), 9)
 
 
 if __name__ == "__main__":
